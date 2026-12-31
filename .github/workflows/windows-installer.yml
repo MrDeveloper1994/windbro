@@ -1,8 +1,9 @@
 name: Build Windows installer
 
 # Builds the unsigned Windows installer (--dev-mode) on a GitHub-hosted runner.
-# The vcpkg dependencies are built in a separate job and kept in the cache,
+# The vcpkg dependencies are built in a separate job and kept in the binary cache,
 # so the app build job starts with all libraries ready.
+# C:\ws-vcpkg is used because the runner image already ships vcpkg in C:\vcpkg.
 
 on:
   workflow_dispatch:
@@ -13,8 +14,8 @@ permissions:
   contents: read
 
 env:
-  VCPKG_ROOT: C:\vcpkg
-  VCPKG_BINARY_SOURCES: clear;files,C:\vcpkg\binary-cache,readwrite
+  VCPKG_ROOT: C:\ws-vcpkg
+  VCPKG_BINARY_SOURCES: clear;files,C:\ws-vcpkg\binary-cache,readwrite
   VCPKG_TRIPLET: ws-x64-windows-static-release
   QT_RCC_SOURCE_DATE_OVERRIDE: '1'
 
@@ -30,8 +31,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            C:\vcpkg\downloads
-            C:\vcpkg\binary-cache
+            C:\ws-vcpkg\downloads
+            C:\ws-vcpkg\binary-cache
           key: vcpkg-${{ env.VCPKG_TRIPLET }}-${{ hashFiles('tools/vcpkg/vcpkg.json', 'tools/vcpkg/vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ env.VCPKG_TRIPLET }}-
 
@@ -39,15 +40,16 @@ jobs:
         shell: cmd
         run: |
           if not exist C:\ws-vcpkg-registry git clone --depth 1 https://github.com/Windscribe/ws-vcpkg-registry.git C:\ws-vcpkg-registry
-          call C:\ws-vcpkg-registry\install-vcpkg\vcpkg_install.bat C:\vcpkg
-          if errorlevel 1 exit /b 1
+          if not exist C:\ws-vcpkg mkdir C:\ws-vcpkg
+          call C:\ws-vcpkg-registry\install-vcpkg\vcpkg_install.bat C:\ws-vcpkg
+          if not exist C:\ws-vcpkg\vcpkg.exe exit /b 1
 
       - name: Install project dependencies
         shell: cmd
         run: |
-          if not exist C:\vcpkg\downloads mkdir C:\vcpkg\downloads
-          if not exist C:\vcpkg\binary-cache mkdir C:\vcpkg\binary-cache
-          C:\vcpkg\vcpkg.exe install --x-install-root=C:\vcpkg\installed-%VCPKG_TRIPLET% --x-manifest-root=tools\vcpkg --triplet=%VCPKG_TRIPLET% --host-triplet=%VCPKG_TRIPLET% --clean-buildtrees-after-build --clean-packages-after-build
+          if not exist C:\ws-vcpkg\downloads mkdir C:\ws-vcpkg\downloads
+          if not exist C:\ws-vcpkg\binary-cache mkdir C:\ws-vcpkg\binary-cache
+          C:\ws-vcpkg\vcpkg.exe install --x-install-root=C:\ws-vcpkg\installed-%VCPKG_TRIPLET% --x-manifest-root=tools\vcpkg --triplet=%VCPKG_TRIPLET% --host-triplet=%VCPKG_TRIPLET% --clean-buildtrees-after-build --clean-packages-after-build
           if errorlevel 1 exit /b 1
 
   build:
@@ -66,8 +68,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            C:\vcpkg\downloads
-            C:\vcpkg\binary-cache
+            C:\ws-vcpkg\downloads
+            C:\ws-vcpkg\binary-cache
           key: vcpkg-${{ env.VCPKG_TRIPLET }}-${{ hashFiles('tools/vcpkg/vcpkg.json', 'tools/vcpkg/vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ env.VCPKG_TRIPLET }}-
 
@@ -75,8 +77,9 @@ jobs:
         shell: cmd
         run: |
           if not exist C:\ws-vcpkg-registry git clone --depth 1 https://github.com/Windscribe/ws-vcpkg-registry.git C:\ws-vcpkg-registry
-          call C:\ws-vcpkg-registry\install-vcpkg\vcpkg_install.bat C:\vcpkg
-          if errorlevel 1 exit /b 1
+          if not exist C:\ws-vcpkg mkdir C:\ws-vcpkg
+          call C:\ws-vcpkg-registry\install-vcpkg\vcpkg_install.bat C:\ws-vcpkg
+          if not exist C:\ws-vcpkg\vcpkg.exe exit /b 1
 
       - name: Install Python packages
         run: python -m pip install -r tools/requirements.txt
